@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "DeepSeek Harness Remote",
+  "description": "__MSG_extensionDescription__",
+  "default_locale": "en",
+  "version": "0.5.21",
+  "icons": {
+    "128": "media/icon.png"
+  },
+  "action": {
+    "default_title": "DeepSeek Harness Remote",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "128": "media/icon.png"
+    }
+  },
+  "background": {
+    "scripts": ["dist/background.js"]
+  },
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["https://dsh.r2049.cn/*"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ds-harness-remote@dsh.r2049.cn",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["authenticationInfo"]
+      }
+    }
+  }
+}
