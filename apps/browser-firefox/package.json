@@ -10,7 +10,9 @@
     "build": "node esbuild.mjs",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "lint": "web-ext lint --source-dir build/firefox",
+    "sign": "web-ext sign --source-dir build/firefox --artifacts-dir artifacts --channel unlisted"
   },
   "dependencies": {
     "@noble/curves": "^1.7.0",

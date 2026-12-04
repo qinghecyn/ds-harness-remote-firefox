@@ -1,4 +1,7 @@
 node_modules/
 dist/
 *.zip
+*.xpi
 build/
+artifacts/
+SHA256SUMS.txt
