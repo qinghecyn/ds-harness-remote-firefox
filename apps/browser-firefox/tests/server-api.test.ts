@@ -27,7 +27,7 @@ describe('ServerApi browser authorization', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const credentials = await new ServerApi('https://server.example.com/', 'web-account-token')
-      .exchangeBrowserAuthorization(identity)
+      .exchangeBrowserAuthorization(identity, '9.8.7')
 
     expect(credentials).toEqual({
       serverUrl: 'https://server.example.com',
@@ -40,6 +40,7 @@ describe('ServerApi browser authorization', () => {
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
       method: 'POST',
       headers: expect.objectContaining({ Authorization: 'Bearer web-account-token' }),
+      body: expect.stringContaining('"clientVersion":"9.8.7"'),
     })
   })
 })

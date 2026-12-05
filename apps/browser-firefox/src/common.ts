@@ -1,17 +1,20 @@
 import type { RemoteHost } from './types.js'
 
-/** Full serializable launcher state pushed from the service worker to the popup. */
+/** Full serializable launcher state shared between the event page and popup. */
 export interface AppSettings { serverUrl: string }
 export interface AppState {
   settings?: AppSettings
   authorized: boolean
   account?: string
   hosts: RemoteHost[]
+  hostsLoaded: boolean
   refreshing: boolean
   openingHostId?: string
   notice?: string
   authorizationBusy: boolean
   authorizationError?: string
+  signingOut: boolean
+  sessionExpired: boolean
   /** Firefox MV3 host permission state; `false` means the user has not granted it yet. */
   hostPermission?: boolean
 }
@@ -19,8 +22,11 @@ export interface AppState {
 export const emptyState: AppState = {
   authorized: false,
   hosts: [],
+  hostsLoaded: false,
   refreshing: false,
   authorizationBusy: false,
+  signingOut: false,
+  sessionExpired: false,
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

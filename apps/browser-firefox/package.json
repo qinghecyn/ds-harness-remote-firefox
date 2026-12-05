@@ -2,7 +2,7 @@
   "name": "ds-harness-remote-firefox",
   "displayName": "DeepSeek Harness Remote (Firefox)",
   "description": "Firefox build of the DeepSeek Harness Remote browser launcher: authorize from Web, see online Hosts and open the selected machine.",
-  "version": "0.5.21",
+  "version": "0.5.22",
   "private": true,
   "type": "module",
   "license": "MIT",

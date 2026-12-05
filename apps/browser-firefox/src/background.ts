@@ -14,13 +14,16 @@
 import { generateKeyPair } from './crypto.js'
 import { emptyState, isRecord, type AppState } from './common.js'
 import { ext, hasHostPermission } from './ext.js'
-import { ServerApi } from './server-api.js'
+import { ServerApi, ServerRequestError } from './server-api.js'
 import type { Credentials, DeviceIdentity } from './types.js'
 
 const IDENTITY_KEY = 'dshRemote.identity.v1'
 const CREDENTIALS_KEY = 'dshRemote.credentials.v1'
 const DEFAULT_SERVER_URL = 'https://dsh.r2049.cn'
 const MISSING_HOST_PERMISSION = 'Grant access to dsh.r2049.cn in the extension permissions, then try again.'
+const EXPIRY_BUFFER_MS = 30_000
+
+class SessionExpiredError extends Error {}
 
 async function storageGet<T>(key: string): Promise<T | undefined> {
   const result = await ext.storage.local.get(key)
@@ -33,24 +36,31 @@ async function storageSet(key: string, value: unknown): Promise<void> {
 
 class Background {
   private state: AppState = { ...emptyState }
-  private identity?: DeviceIdentity
   private credentials?: Credentials
+  private credentialsNeedSaving = false
+  private ready?: Promise<void>
   private authorizationTask?: Promise<void>
-  private refreshTask?: Promise<Credentials | undefined>
-  private authEpoch = 0
+  private refreshTask?: Promise<void>
+  private signOutTask?: Promise<void>
 
-  async start(): Promise<void> {
-    this.identity = await this.loadIdentity()
-    this.credentials = await this.loadCredentials()
+  initialize(): Promise<void> {
+    this.ready ??= this.restore().catch((error: unknown) => {
+      this.ready = undefined
+      throw error
+    })
+    return this.ready
+  }
+
+  private async restore(): Promise<void> {
+    const [credentials, hostPermission] = await Promise.all([this.loadCredentials(), hasHostPermission()])
+    this.credentials = credentials
     this.state = {
       ...emptyState,
       settings: { serverUrl: DEFAULT_SERVER_URL },
-      authorized: this.credentials !== undefined,
-      hostPermission: await hasHostPermission(),
-      ...(this.credentials === undefined ? {} : { account: this.credentials.account }),
+      authorized: credentials !== undefined,
+      account: credentials?.account,
+      hostPermission,
     }
-    if (this.credentials !== undefined) await this.refresh().catch(() => undefined)
-    this.broadcast()
   }
 
   snapshot(): AppState { return this.state }
@@ -72,7 +82,8 @@ class Background {
         await this.refresh()
         return
       case 'openHost':
-        await this.openHost(String(payload.deviceId ?? ''))
+        if (typeof payload.deviceId !== 'string' || !payload.deviceId) throw new Error('Choose a device to open.')
+        await this.openHost(payload.deviceId)
         return
       case 'syncPermissions':
         await this.syncPermissions()
@@ -83,16 +94,11 @@ class Background {
   }
 
   /**
-   * Firefox MV3 keeps `host_permissions` optional until the user grants them,
-   * so every network and page-access path re-checks before it runs.
+   * The user can withhold or revoke Firefox site access at any time.
    */
   private async ensureHostPermission(): Promise<void> {
-    const granted = await hasHostPermission()
-    if (granted !== this.state.hostPermission) {
-      this.state.hostPermission = granted
-      this.broadcast()
-    }
-    if (!granted) throw new Error(MISSING_HOST_PERMISSION)
+    await this.syncPermissions()
+    if (!this.state.hostPermission) throw new Error(MISSING_HOST_PERMISSION)
   }
 
   private async syncPermissions(): Promise<void> {
@@ -104,11 +110,14 @@ class Background {
   }
 
   private async authorizeFromWeb(): Promise<void> {
+    if (this.state.signingOut) throw new Error('Sign-out is in progress.')
     if (this.authorizationTask !== undefined) return this.authorizationTask
+    if (this.credentials !== undefined) return
     const task = this.runWebAuthorization()
     this.authorizationTask = task
     this.state.authorizationBusy = true
     this.state.authorizationError = undefined
+    this.state.sessionExpired = false
     this.broadcast()
     try {
       await task
@@ -123,16 +132,16 @@ class Background {
   }
 
   private async runWebAuthorization(): Promise<void> {
-    const authEpoch = ++this.authEpoch
     await this.ensureHostPermission()
-    const api = new ServerApi(DEFAULT_SERVER_URL)
-    const identity = this.identity ?? await this.loadIdentity()
-    this.identity = identity
-    const webToken = await readWebAccountToken(api.baseUrl)
-    const credentials = await new ServerApi(api.baseUrl, webToken).exchangeBrowserAuthorization(identity)
-    if (authEpoch !== this.authEpoch) {
+    const webToken = await readWebAccountToken(DEFAULT_SERVER_URL)
+    const identity = await this.loadIdentity()
+    const credentials = await new ServerApi(DEFAULT_SERVER_URL, webToken)
+      .exchangeBrowserAuthorization(identity, ext.runtime.getManifest().version)
+    try {
+      await storageSet(CREDENTIALS_KEY, JSON.stringify(credentials))
+    } catch (error) {
       await new ServerApi(credentials.serverUrl, credentials.accessToken).removeSelf().catch(() => undefined)
-      return
+      throw error
     }
     this.credentials = credentials
     this.state = {
@@ -143,91 +152,142 @@ class Background {
       authorizationError: undefined,
       notice: undefined,
     }
-    await storageSet(CREDENTIALS_KEY, JSON.stringify(credentials))
-    if (authEpoch !== this.authEpoch) return
     await this.refresh().catch(() => undefined)
   }
 
   private async signOut(): Promise<void> {
+    if (this.signOutTask !== undefined) return this.signOutTask
+    this.state.signingOut = true
+    this.state.notice = undefined
+    this.signOutTask = this.runSignOut().catch((error: unknown) => {
+      this.state.notice = errorMessage(error)
+      throw error
+    }).finally(() => {
+      this.signOutTask = undefined
+      this.state.signingOut = false
+      this.broadcast()
+    })
+    this.broadcast()
+    return this.signOutTask
+  }
+
+  private async runSignOut(): Promise<void> {
+    await this.authorizationTask?.catch(() => undefined)
+    await this.refreshTask?.catch(() => undefined)
     const credentials = this.credentials
-    const authorizationTask = this.authorizationTask
-    const refreshTask = this.refreshTask
-    this.authEpoch += 1
+    await ext.storage.local.remove([CREDENTIALS_KEY, IDENTITY_KEY])
     this.credentials = undefined
-    await authorizationTask?.catch(() => undefined)
-    const refreshed = await refreshTask?.catch(() => undefined)
-    if (refreshed !== undefined) {
-      await new ServerApi(refreshed.serverUrl, refreshed.accessToken).removeSelf().catch(() => undefined)
-    } else if (credentials !== undefined) {
+    this.credentialsNeedSaving = false
+    this.state = {
+      ...emptyState,
+      settings: this.state.settings,
+      hostPermission: this.state.hostPermission,
+      signingOut: true,
+    }
+    this.broadcast()
+    if (credentials !== undefined && await hasHostPermission()) {
       await this.revokeDevice(credentials).catch(() => undefined)
     }
-    this.identity = undefined
-    this.state = { ...emptyState, settings: { serverUrl: DEFAULT_SERVER_URL }, hostPermission: this.state.hostPermission }
-    await ext.storage.local.remove([CREDENTIALS_KEY, IDENTITY_KEY])
-    this.broadcast()
   }
 
   private async refresh(): Promise<void> {
-    if (this.refreshTask !== undefined) {
-      await this.refreshTask
-      return
-    }
+    if (this.refreshTask !== undefined) return this.refreshTask
+    if (this.state.signingOut || this.credentials === undefined) return
     this.state.refreshing = true
     this.state.notice = undefined
-    this.broadcast()
-    const task = this.runRefresh()
-    this.refreshTask = task
-    try {
-      await task
-    } catch (error) {
-      this.state.notice = `${errorMessage(error)} Try again.`
-      throw error
-    } finally {
-      if (this.refreshTask === task) this.refreshTask = undefined
+    this.refreshTask = this.runRefresh(this.credentials).catch((error: unknown) => this.handleRefreshError(error)).finally(() => {
+      this.refreshTask = undefined
       this.state.refreshing = false
       this.broadcast()
+    })
+    this.broadcast()
+    return this.refreshTask
+  }
+
+  private async runRefresh(credentials: Credentials): Promise<void> {
+    await this.ensureHostPermission()
+    if (this.state.signingOut) return
+    if (this.credentialsNeedSaving) await this.saveCredentials(credentials)
+    const needsRotation = credentials.accessTokenExpiresAt <= Date.now() + EXPIRY_BUFFER_MS
+    if (needsRotation) credentials = await this.rotateCredentials(credentials)
+    if (this.state.signingOut) return
+
+    let hosts
+    try {
+      hosts = await new ServerApi(credentials.serverUrl, credentials.accessToken).hosts()
+    } catch (error) {
+      if (needsRotation || this.state.signingOut || !(error instanceof ServerRequestError) || error.status !== 401) throw error
+      credentials = await this.rotateCredentials(credentials)
+      if (this.state.signingOut) return
+      hosts = await new ServerApi(credentials.serverUrl, credentials.accessToken).hosts()
+    }
+    if (!this.state.signingOut) {
+      this.state.hosts = hosts
+      this.state.hostsLoaded = true
     }
   }
 
-  private async runRefresh(): Promise<Credentials | undefined> {
-    const authEpoch = this.authEpoch
-    let credentials = this.credentials
-    if (credentials === undefined) return undefined
-    await this.ensureHostPermission()
-    let refreshed: Credentials | undefined
-    if (credentials.accessTokenExpiresAt <= Date.now() + 30_000) {
-      credentials = await new ServerApi(credentials.serverUrl).refresh(credentials.deviceId, credentials.refreshToken, credentials.account)
-      refreshed = credentials
-      if (authEpoch !== this.authEpoch) return refreshed
-      this.credentials = credentials
-      await storageSet(CREDENTIALS_KEY, JSON.stringify(credentials))
-      if (authEpoch !== this.authEpoch) return refreshed
+  private async handleRefreshError(error: unknown): Promise<void> {
+    if (this.state.signingOut) throw error
+    if (!(error instanceof SessionExpiredError)) {
+      this.state.notice = errorMessage(error)
+      throw error
     }
-    const hosts = await new ServerApi(credentials.serverUrl, credentials.accessToken).hosts()
-    if (authEpoch !== this.authEpoch) return refreshed
-    this.state.hosts = hosts
-    return refreshed
+    await ext.storage.local.remove(CREDENTIALS_KEY).catch((storageError: unknown) => {
+      this.state.notice = errorMessage(storageError)
+      throw storageError
+    })
+    this.credentials = undefined
+    this.credentialsNeedSaving = false
+    this.state = {
+      ...emptyState,
+      settings: this.state.settings,
+      hostPermission: this.state.hostPermission,
+      signingOut: this.state.signingOut,
+      sessionExpired: true,
+    }
+  }
+
+  private async rotateCredentials(credentials: Credentials): Promise<Credentials> {
+    if (credentials.refreshTokenExpiresAt <= Date.now()) throw new SessionExpiredError()
+    const { serverUrl, deviceId, refreshToken, account } = credentials
+    const rotated = await new ServerApi(serverUrl).refresh(deviceId, refreshToken, account).catch((error: unknown) => {
+      if (error instanceof ServerRequestError && error.status === 401) throw new SessionExpiredError()
+      throw error
+    })
+    this.credentials = rotated
+    this.credentialsNeedSaving = true
+    await this.saveCredentials(rotated)
+    return rotated
+  }
+
+  private async saveCredentials(credentials: Credentials): Promise<void> {
+    await storageSet(CREDENTIALS_KEY, JSON.stringify(credentials))
+    this.credentialsNeedSaving = false
   }
 
   private async openHost(deviceId: string): Promise<void> {
-    if (deviceId.length === 0 || this.credentials === undefined) throw new Error('Authorize this launcher first.')
+    if (this.credentials === undefined || this.state.signingOut) throw new Error('Authorize this launcher first.')
+    if (this.state.openingHostId !== undefined) throw new Error('A device is already being opened.')
+    const clientId = this.credentials.deviceId
     this.state.openingHostId = deviceId
     this.state.notice = undefined
     this.broadcast()
     try {
       await this.refresh()
+      const credentials = this.credentials
+      if (this.state.signingOut || credentials?.deviceId !== clientId) throw new Error('Authorize this launcher first.')
       const host = this.state.hosts.find(item => item.deviceId === deviceId)
       if (host === undefined) throw new Error('This Host is no longer available.')
+      if (host.online === null) throw new Error('Could not check if this device is online. Try refreshing.')
       if (!host.online) throw new Error(`${host.name} is offline.`)
-      const credentials = this.credentials
-      if (credentials === undefined) throw new Error('Authorize this launcher first.')
       const launchUrl = new URL(`/app/remote/${encodeURIComponent(host.deviceId)}`, credentials.serverUrl).toString()
       await ext.tabs.create({ url: launchUrl })
     } catch (error) {
-      this.state.notice = `${errorMessage(error)} Try again.`
+      if (this.state.authorized && !this.state.signingOut) this.state.notice = errorMessage(error)
       throw error
     } finally {
-      this.state.openingHostId = undefined
+      if (this.state.openingHostId === deviceId) this.state.openingHostId = undefined
       this.broadcast()
     }
   }
@@ -272,7 +332,7 @@ class Background {
 
   private async revokeDevice(credentials: Credentials): Promise<void> {
     let accessToken = credentials.accessToken
-    if (credentials.accessTokenExpiresAt <= Date.now() + 30_000) {
+    if (credentials.accessTokenExpiresAt <= Date.now() + EXPIRY_BUFFER_MS) {
       const refreshed = await new ServerApi(credentials.serverUrl).refresh(credentials.deviceId, credentials.refreshToken, credentials.account)
       accessToken = refreshed.accessToken
     }
@@ -294,49 +354,39 @@ function browserName(): string {
 
 async function readWebAccountToken(serverUrl: string): Promise<string> {
   const origin = new URL(serverUrl).origin
-  const tabs = await ext.tabs.query({})
-  const tab = tabs.find(candidate => {
-    if (candidate.id === undefined || candidate.url === undefined) return false
-    try { return new URL(candidate.url).origin === origin } catch { return false }
-  })
-  if (tab?.id === undefined) {
-    await ext.tabs.create({ url: new URL('/app/remote', origin).toString() })
-    throw new Error('Sign in to Remote Web, then authorize again.')
+  const tabs = await ext.tabs.query({ url: `${origin}/*` })
+  tabs.sort((left, right) => Number(right.active) - Number(left.active))
+  let signInTab: number | undefined
+  for (const tab of tabs) {
+    if (tab.id === undefined) continue
+    // Recheck the origin in case the tab navigated since the query.
+    const results = await ext.scripting.executeScript({
+      target: { tabId: tab.id },
+      world: 'MAIN',
+      func: (expectedOrigin: string) => window.location.origin === expectedOrigin
+        ? window.localStorage.getItem('dsh.remote.accountToken')
+        : undefined,
+      args: [origin],
+    }).catch(() => undefined)
+    const token = results?.[0]?.result
+    if (typeof token === 'string' && token.length > 0) return token
+    if (token === null) signInTab ??= tab.id
   }
-  // Firefox only supports the MAIN execution world from 128, which the
-  // manifest's strict_min_version already guarantees.
-  const results = await ext.scripting.executeScript({
-    target: { tabId: tab.id },
-    world: 'MAIN',
-    func: (key: string) => window.localStorage.getItem(key),
-    args: ['dsh.remote.accountToken'],
-  })
-  const token = results[0]?.result
-  if (typeof token !== 'string' || token.length === 0) {
-    await ext.tabs.update(tab.id, { active: true })
-    throw new Error('Sign in to Remote Web, then authorize again.')
-  }
-  return token
+  const focusedTab = signInTab === undefined ? undefined : await ext.tabs.update(signInTab, { active: true }).catch(() => undefined)
+  if (focusedTab === undefined) await ext.tabs.create({ url: new URL('/app/remote', origin).toString() })
+  throw new Error('Sign in to Remote Web, then authorize again.')
 }
 
 const background = new Background()
-// A respawned event page must finish loading stored state before answering.
-const ready = background.start().catch((error: unknown) => { console.error('[dsh-remote] background start failed', error) })
 
 ext.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-  if (!isRecord(message) || message.type !== 'command') return false
-  const action = message.action
-  if (typeof action !== 'string') return false
-  const payload = isRecord(message.payload) ? message.payload : {}
-  void ready
-    .then(() => background.command(action, payload))
-    .then(() => sendResponse({ ok: true }))
+  if (!isRecord(message) || (message.type !== 'getState' && message.type !== 'command')) return false
+  void background.initialize().then(async () => {
+    if (message.type === 'getState') return { state: background.snapshot() }
+    if (typeof message.action !== 'string') throw new Error('This launcher action is not supported.')
+    await background.command(message.action, isRecord(message.payload) ? message.payload : {})
+    return { ok: true }
+  }).then(sendResponse)
     .catch(error => sendResponse({ ok: false, error: errorMessage(error) }))
-  return true
-})
-
-ext.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-  if (!isRecord(message) || message.type !== 'getState') return false
-  void ready.then(() => sendResponse({ state: background.snapshot() }))
   return true
 })

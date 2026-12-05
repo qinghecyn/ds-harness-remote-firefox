@@ -19,7 +19,8 @@ export interface RemoteHost {
   deviceId: string
   name: string
   platform: string
-  online: boolean
+  /** Null when live presence could not be checked. */
+  online: boolean | null
   lastSeenAt?: number
   harnessVersion?: string
 }

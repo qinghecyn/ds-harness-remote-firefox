@@ -1,6 +1,6 @@
-# DeepSeek Harness Remote — Firefox 扩展
+# DeepSeek Harness Remote — Firefox Nightly 扩展
 
-> **仅支持 Firefox（140 及以上）。不兼容 Chrome / Edge / Chromium 等 Chrome 系浏览器。**
+> **面向桌面 Firefox Nightly，清单要求 Firefox 140 或以上。**
 > 清单使用 Firefox MV3 的事件页后台（`background.scripts`），没有 `background.service_worker`，Chrome 系浏览器无法加载本扩展。
 
 `ds-harness-remote` 浏览器启动器的 Firefox 版本：登录 Remote Web 授权插件、查看在线机器并打开指定机器。
@@ -34,8 +34,8 @@
 
 ## 安装（临时加载）
 
-1. `npm install && npm run package`，生成 `build/firefox/`。
-2. 打开 `about:debugging#/runtime/this-firefox` → **临时载入附加组件** → 选择 `build/firefox/manifest.json`。
+1. 从 [Firefox Release](https://github.com/qinghecyn/ds-harness-remote/releases/latest) 下载 `dsh-remote-browser-firefox-*.zip`。如从源码构建，在本目录运行 `npm install && npm run package`，生成 `build/firefox/`。
+2. 打开 `about:debugging#/runtime/this-firefox` → **临时载入附加组件** → 选择下载的 ZIP 或 `build/firefox/manifest.json`。
 3. 点击工具栏图标 → 「使用 Web 登录」。首次点击会弹出授权框，**必须允许 `dsh.r2049.cn` 的访问权限**，否则插件无法读取 Web 登录态和设备列表。
    - 若误拒：`about:addons` → 本扩展 → 权限 → 打开 `dsh.r2049.cn` 开关。
 4. 已登录 Remote Web 时，插件会读取页面里的账号令牌换取自己的设备凭据，然后列出机器。
@@ -54,7 +54,7 @@ npm run package    # 发布构建（压缩、无 sourcemap，输出 build/firefo
 
 ## 提交到 addons.mozilla.org
 
-- 直接上传仓库根目录的 `deepseek_harness_remote-0.5.21.zip`（由 `npx web-ext build --source-dir build/firefox --artifacts-dir .` 生成），或自己执行该命令重新打包。
+- 可使用 GitHub Release 中的 Firefox ZIP，或运行 `npx web-ext build --source-dir build/firefox` 重新打包。
 - 不要用 PowerShell 的 `Compress-Archive` 打包：它写入的 zip 条目使用反斜杠路径，AMO 校验可能不通过。
 - 扩展 ID 固定为 `ds-harness-remote@dsh.r2049.cn`，**首次提交前请改成你自己的 ID**，否则会与他人冲突。
 - `data_collection_permissions.required` 声明为 `authenticationInfo`：插件会把从 Web 页面读取的账号令牌换取并保存自己的设备凭据，属于必须传输的认证信息。若你 fork 后改变了数据行为，请同步修改该声明。

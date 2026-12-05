@@ -5,7 +5,11 @@ import {
 } from './protocol.js'
 import type { Credentials, DeviceIdentity, RemoteHost } from './types.js'
 
-const CLIENT_VERSION = '0.5.21'
+export class ServerRequestError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
 
 export class ServerApi {
   readonly baseUrl: string
@@ -15,7 +19,7 @@ export class ServerApi {
   }
 
   /** Exchange the current Web authorization for this extension's own device credentials. */
-  async exchangeBrowserAuthorization(identity: DeviceIdentity): Promise<Credentials> {
+  async exchangeBrowserAuthorization(identity: DeviceIdentity, clientVersion: string): Promise<Credentials> {
     const value = await this.request('/api/v1/auth/browser-authorizations/exchange', {
       method: 'POST',
       body: JSON.stringify({
@@ -26,7 +30,7 @@ export class ServerApi {
           role: 'client',
           platform: identity.platform,
           identityKey: identity.publicKey,
-          clientVersion: CLIENT_VERSION,
+          clientVersion,
         },
       }),
     })
@@ -50,14 +54,15 @@ export class ServerApi {
     const hosts = value.items.filter(item => isRecord(item) && item.role === 'host' && typeof item.deviceId === 'string')
     return Promise.all(hosts.map(async item => {
       const deviceId = item.deviceId as string
-      const presence = await this.presence(deviceId).catch(() => undefined)
+      const presence = await this.presence(deviceId).catch((error: unknown) => {
+        if (error instanceof ServerRequestError && error.status === 401) throw error
+        return undefined
+      })
       return {
         deviceId,
         name: typeof item.name === 'string' ? item.name : deviceId,
         platform: typeof item.platform === 'string' ? item.platform : 'unknown',
-        // Presence is the authoritative live state. Fail closed when it cannot
-        // be read: list snapshots must never be presented as current presence.
-        online: presence?.online === true,
+        online: presence?.online ?? null,
         ...(typeof presence?.lastSeenAt === 'number'
           ? { lastSeenAt: presence.lastSeenAt }
           : typeof item.lastSeenAt === 'number'
@@ -81,8 +86,8 @@ export class ServerApi {
     }
   }
 
-  private async request(path: string, init: RequestInit = {}, authenticated = true, overrideToken?: string): Promise<unknown> {
-    const token = overrideToken ?? this.token
+  private async request(path: string, init: RequestInit = {}, authenticated = true): Promise<unknown> {
+    const token = this.token
     if (authenticated && token === undefined) throw new Error('Authorize this launcher first.')
     const response = await fetch(`${this.baseUrl}${path}`, {
       ...init,
@@ -90,10 +95,18 @@ export class ServerApi {
       signal: AbortSignal.timeout(10_000),
     })
     const text = await response.text()
-    const body: unknown = text ? JSON.parse(text) : undefined
+    let body: unknown
+    if (text) {
+      try {
+        body = JSON.parse(text)
+      } catch {
+        if (response.ok) throw new Error('Server returned a response that is not valid JSON.')
+      }
+    }
     if (!response.ok) {
-      const error = isRecord(body) && isRecord(body.error) && typeof body.error.message === 'string' ? body.error.message : `Server request failed (${response.status}).`
-      throw new Error(error)
+      const message = isRecord(body) && isRecord(body.error) ? body.error.message : undefined
+      throw new ServerRequestError(response.status, typeof message === 'string' && message.trim()
+        ? message : `Server request failed (${response.status}).`)
     }
     return body
   }
