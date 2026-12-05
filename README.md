@@ -1,12 +1,12 @@
 # DeepSeek Harness Remote for Firefox Nightly
 
-[中文说明](#中文说明) · [Download Firefox ZIP](https://github.com/qinghecyn/ds-harness-remote/releases/download/firefox-v0.5.21/dsh-remote-browser-firefox-v0.5.21.zip) · [Firefox source](https://github.com/qinghecyn/ds-harness-remote/tree/firefox/apps/browser-firefox)
+[中文说明](#中文说明) · [Download Firefox ZIP](https://github.com/qinghecyn/ds-harness-remote/releases/download/firefox-v0.5.22/dsh-remote-browser-firefox-v0.5.22.zip) · [Firefox source](https://github.com/qinghecyn/ds-harness-remote/tree/firefox/apps/browser-firefox)
 
 This fork provides a browser extension for **desktop Firefox Nightly**. Use your Remote Web sign-in to authorize the extension, see which remote hosts are online, and open a host from the toolbar. Remote Web handles the connection, workspaces, and sessions. The extension manifest requires Firefox **140.0 or later**.
 
 ## Install in Firefox Nightly
 
-1. Download `dsh-remote-browser-firefox-v0.5.21.zip` from the [Firefox release](https://github.com/qinghecyn/ds-harness-remote/releases/tag/firefox-v0.5.21).
+1. Download `dsh-remote-browser-firefox-v0.5.22.zip` from the [Firefox release](https://github.com/qinghecyn/ds-harness-remote/releases/tag/firefox-v0.5.22).
 2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select the ZIP. If you extract it first, select `manifest.json` in the extracted folder.
 3. Click the extension icon and choose **Use Web sign-in**. Allow access to `dsh.r2049.cn` when prompted. If Remote Web asks you to sign in, finish signing in there, then return to the extension and choose **Use Web sign-in** again.
 4. Select an online device. Its Remote Host must be enabled and linked to the same Remote Web account.
@@ -33,7 +33,7 @@ The **release ZIP contains only the Firefox extension**. It omits the Remote Web
 
 ### 安装与使用
 
-1. 从 [Firefox 发布页](https://github.com/qinghecyn/ds-harness-remote/releases/tag/firefox-v0.5.21)下载 `dsh-remote-browser-firefox-v0.5.21.zip`。
+1. 从 [Firefox 发布页](https://github.com/qinghecyn/ds-harness-remote/releases/tag/firefox-v0.5.22)下载 `dsh-remote-browser-firefox-v0.5.22.zip`。
 2. 在 Nightly 地址栏打开 `about:debugging#/runtime/this-firefox`，点击「临时载入附加组件」，选择 ZIP。也可以先解压，再选择解压目录中的 `manifest.json`。
 3. 点扩展图标，再点「使用 Web 登录」。Firefox 提示访问权限时，允许访问 `dsh.r2049.cn`。如果网页要求登录，登录后回到扩展再点一次「使用 Web 登录」。如果之前拒绝了访问权限，可在 `about:addons` 中打开该扩展的「权限」页重新授予。
 4. 选择在线设备。远程电脑需要启用 Remote Host，并关联同一个 Remote Web 账号。
