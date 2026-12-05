@@ -1,343 +1,67 @@
-<p align="center">
-  <img src="docs/images/hero-en.png" alt="DeepSeek Harness Remote — Connect once. Ready everywhere." width="100%">
-</p>
+# DeepSeek Harness Remote for Firefox Nightly
 
-<p align="center">
-  <strong>English</strong>
-  &nbsp;·&nbsp;
-  <a href="README.zh.md">中文</a>
-  &nbsp;·&nbsp;
-  <a href="README.ja.md">日本語</a>
-</p>
+[中文说明](#中文说明) · [Download Firefox ZIP](https://github.com/qinghecyn/ds-harness-remote/releases/download/firefox-v0.5.21/dsh-remote-browser-firefox-v0.5.21.zip) · [Firefox source](https://github.com/qinghecyn/ds-harness-remote/tree/firefox/apps/browser-firefox)
 
-<p align="center">
-  <a href="docs/README.md"><img src="https://img.shields.io/badge/Documentation-blue?logo=googledocs&amp;logoColor=white" alt="Documentation"></a>
-  <a href="https://dsh.r2049.cn/app"><img src="https://img.shields.io/badge/Web-4D6BFE?logo=googlechrome&amp;logoColor=white" alt="Web"></a>
-  <a href="https://github.com/liguobao/ds-harness-remote/releases/latest"><img src="https://img.shields.io/badge/Android-3DDC84?logo=android&amp;logoColor=white" alt="Android"></a>
-  <a href="https://github.com/liguobao/ds-harness-remote/issues/20"><img src="https://img.shields.io/badge/iOS-000000?logo=apple&amp;logoColor=white" alt="iOS"></a>
-</p>
+This fork provides a browser extension for **desktop Firefox Nightly**. Use your Remote Web sign-in to authorize the extension, see which remote hosts are online, and open a host from the toolbar. Remote Web handles the connection, workspaces, and sessions. The extension manifest requires Firefox **140.0 or later**.
 
-<p align="center">
-  <a href="https://www.npmjs.com/package/ds-harness-remote"><img src="https://img.shields.io/npm/v/ds-harness-remote?color=CB3837&amp;logo=npm" alt="npm"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT"></a>
-  <a href="apps/server/README.md"><img src="https://img.shields.io/badge/Self--hosting-Docker-2496ED?logo=docker&amp;logoColor=white" alt="Self-hosting"></a>
-  <a href="https://dshfind.com/en/plugins/liguobao/ds-harness-remote?ref=badge"><img src="https://dshfind.com/api/badge/liguobao/ds-harness-remote?metric=downloads&amp;lang=en" alt="dshfind downloads"></a>
-</p>
+## Install in Firefox Nightly
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/177732" target="_blank"><img src="https://trendshift.io/api/badge/repositories/177732" alt="liguobao%2Fds-harness-remote | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-</p>
+1. Download `dsh-remote-browser-firefox-v0.5.21.zip` from the [Firefox release](https://github.com/qinghecyn/ds-harness-remote/releases/tag/firefox-v0.5.21).
+2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select the ZIP. If you extract it first, select `manifest.json` in the extracted folder.
+3. Click the extension icon and choose **Use Web sign-in**. Allow access to `dsh.r2049.cn` when prompted. If Remote Web asks you to sign in, finish signing in there, then return to the extension and choose **Use Web sign-in** again.
+4. Select an online device. Its Remote Host must be enabled and linked to the same Remote Web account.
 
-## Connect once. Ready whenever you are.
+Load the extension again after restarting Nightly. For regular installation, use a Mozilla-signed `.xpi`. [Mozilla's temporary installation guide](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
 
-Continue using your DeepSeek Harness instance from a phone, computer, or browser. Return to the same Harness session from whichever device is with you.
+## Changes from upstream
 
-Harness keeps running on your work computer, with the same workspaces, tools, and project setup. DS Harness Remote is simply another window into that environment.
+The Firefox port is built from the Chromium launcher in [liguobao/ds-harness-remote](https://github.com/liguobao/ds-harness-remote). It lives in `apps/browser-firefox` on the `firefox` branch. [Compare the Firefox source with the fork baseline](https://github.com/qinghecyn/ds-harness-remote/compare/b2a28c5fe9f7aa7b141c1f21d46c5dbfd3abaabd...firefox)
 
-The DeepSeek Harness desktop edition is supported. Install the latest release:
+| Area | Firefox changes |
+| --- | --- |
+| Manifest and background | Uses a Firefox Manifest V3 event page via `background.scripts`. The Gecko settings declare the extension ID, minimum version, and use of authentication information. |
+| Background and popup | Uses a shared WebExtension API adapter that prefers `browser`. Message listeners register at startup and wait for saved state after Firefox wakes the event page. |
+| Site permissions | The popup can request access to `dsh.r2049.cn` from a user click. The background checks that permission before authorization and device refresh. |
+| Device credentials | Registers a Firefox-labeled device. The refactored code includes the X25519 key generation and two credential response schemas used by the launcher, keeping the upstream server contract. |
+| Build and packaging | Builds the Firefox extension with its own package script, which assembles the manifest, popup, styles, icons, translations, and compiled scripts in `build/firefox/`. |
 
-`ds-harness-remote`
+The **release ZIP contains only the Firefox extension**. It omits the Remote Web and server packages, DeepSeek Harness desktop/Host plugin, TUI bundle, and Android, iOS, and HarmonyOS clients. Those components are documented in the [upstream repository](https://github.com/liguobao/ds-harness-remote).
 
-## Features
+## 中文说明
 
-- Access your local Harness instance remotely from the web, a PC, or a mobile device: DSH first, with Codex, Cursor, and Antigravity support too.
-- DeepSeek Harness Desktop is ready to use after installation, with its native interface and no separate desktop conversation UI.
-- Create workspaces, configure models, and switch conversation models with the same smooth workflow as local use.
-- No public listening port or public IP is required on the Harness Host. Connect from anywhere with internet access over a bidirectional end-to-end encrypted channel.
-- Prefer P2P connections, use TURN relay nodes worldwide, and fall back to multiple Server Relays when needed.
-- Access workspace files, read-only previews, remote terminals, and authorized local development-service previews through the native Harness sidebar.
-- Remote Tool context injection supports Host and workspace discovery, Harness session creation and management, history reading, waiting for execution, interruption requests, and authorized file transfers. [Details](packages/plugin/README.md#remote-agent-tools).
-- Alongside DeepSeek Harness, access native workspaces for Codex, Cursor, Google Antigravity, Pi, OpenCode, Claude Code, Harness Agent, and other tools through ACP integrations, with remote file browsing and terminals.
-- Clients are available across Android, iOS, Web, and native DSH.
-- Multiple clients can connect to the same Harness Host simultaneously, with RPC calls and streams isolated per connection.
+这是给桌面版 **Firefox Nightly（火狐每夜版）** 使用的 DeepSeek Harness Remote 浏览器扩展，清单要求 Firefox **140.0 或更新版本**。在工具栏弹窗里使用 Remote Web 登录状态授权，即可查看远程设备并打开在线设备。连接、工作区和会话由 Remote Web 处理。
 
-## Supported clients
+### 安装与使用
 
-| Client | Form | Status | Notes |
-| --- | --- | --- | --- |
-| DSH plugin | Remote sidebar | Supported | Control other devices or act as a Host—the choice is yours! |
-| Web | Browser page | Supported | Open [https://dsh.r2049.cn](https://dsh.r2049.cn); reuses the native Harness interface |
-| Android | Native app | Supported | Download the APK from [Releases](https://github.com/liguobao/ds-harness-remote/releases/latest); see the [Android guide](apps/android/README.md) |
-| HarmonyOS | Native app | Supported | Download from [Releases](https://github.com/liguobao/ds-harness-remote/releases/latest) |
-| DSH Go | A standout app by ccch1mneyyy | Supported | See [ccch1mneyyy/dsh-go: run DSH directly on your phone or control DSH on your computer remotely.](https://github.com/ccch1mneyyy/dsh-go) |
-| iOS | TestFlight beta | Beta | Not publicly released; see [issue #20](https://github.com/liguobao/ds-harness-remote/issues/20) |
-| dsh-TUI | Standalone Host bundle + CLI | Core device checks passed | Install matching `ds-harness-remote-tui`; see [tested versions and limits](docs/compatibility.md). The installer does not create a Web service for it |
-| Linux | Cloud server | Supported | Sign in on the [official website](https://dsh.r2049.cn/) to install with one command. |
+1. 从 [Firefox 发布页](https://github.com/qinghecyn/ds-harness-remote/releases/tag/firefox-v0.5.21)下载 `dsh-remote-browser-firefox-v0.5.21.zip`。
+2. 在 Nightly 地址栏打开 `about:debugging#/runtime/this-firefox`，点击「临时载入附加组件」，选择 ZIP。也可以先解压，再选择解压目录中的 `manifest.json`。
+3. 点扩展图标，再点「使用 Web 登录」。Firefox 提示访问权限时，允许访问 `dsh.r2049.cn`。如果网页要求登录，登录后回到扩展再点一次「使用 Web 登录」。如果之前拒绝了访问权限，可在 `about:addons` 中打开该扩展的「权限」页重新授予。
+4. 选择在线设备。远程电脑需要启用 Remote Host，并关联同一个 Remote Web 账号。
 
-Several clients can connect to the same Host at once; RPC calls and streams are isolated per connection.
+临时载入的扩展在重启浏览器后需要重新加载。常规长期安装使用 Mozilla 签名的 `.xpi`。[Mozilla 临时载入说明](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
 
-## Install
+### 和主仓库相比改了什么
 
-### DeepSeek Harness Desktop support
+Firefox 版从上游 `apps/browser` 的 Chromium 启动器移植，重构后的源码在本仓库 `firefox` 分支的 `apps/browser-firefox`。[查看 Firefox 源码](https://github.com/qinghecyn/ds-harness-remote/tree/firefox/apps/browser-firefox)
 
-Open **Extensions / Plugin management** in DeepSeek Harness Desktop, choose installation
-from npm, and enter this package:
+- **后台生命周期。** 清单改用 `background.scripts` 事件页并增加 Gecko 配置。监听器在脚本顶层注册，Firefox 唤醒后台后，先恢复本地状态，再响应弹窗请求。
+- **浏览器 API 与权限。** `src/ext.ts` 统一后台和弹窗的 WebExtension API 调用。弹窗通过用户点击请求站点权限，后台在授权和刷新列表前复查权限。
+- **设备身份与接口。** 注册的设备名会标明 Firefox。扩展内只保留生成设备身份用到的 X25519 密钥逻辑和两种凭据响应的校验规则，继续使用上游的服务端接口格式。
+- **Firefox 构建。** 独立打包脚本把清单、弹窗、样式、图标、语言资源及编译后的脚本放入 `build/firefox/`。
 
-`ds-harness-remote`
+**发布的 ZIP 只打包了 Firefox 浏览器扩展。** 上游的 Remote Web、服务器、DeepSeek Harness 桌面和 Host 插件、TUI，以及 Android、iOS、鸿蒙客户端都没有随 ZIP 打包。[上游仓库](https://github.com/liguobao/ds-harness-remote)
 
-Restart Desktop afterward. Its official `dsh` launcher can also install the package
-with `dsh plugin --profile desktop add -w ds-harness-remote`.
+## Build from source / 从源码构建
 
-On DSH 0.2.2+, npm installations support version checks and updates in Plugin management, with an attempt to restore the previous version if hot updating fails. GitHub and local link installations must switch to npm first; see [online updates](docs/installation.md#online-updates-in-dsh-plugin-management).
-
-### Linux one-command installation
-
-Visit [https://dsh.r2049.cn](https://dsh.r2049.cn/), sign in, and obtain an installation authorization code to install with one command.
-
-### Native Android client
-
-Keep conversations connected across multiple workspaces at once, and use **Bot mode**, powered by [Fei2411/DS-Bot](https://github.com/Fei2411/DS-Bot).
-
-Download the latest APK from [GitHub Releases](https://github.com/liguobao/ds-harness-remote/releases/latest), and sign in to the same account to see your Hosts.
-
-## DSH Go — DeepSeek Harness in your pocket: run it locally on your phone or control your computer remotely.
-
-[ccch1mneyyy/dsh-go](https://github.com/ccch1mneyyy/dsh-go) has built-in support for the ds-harness-remote protocol. You can run DeepSeek Harness locally on your phone or connect to your computer remotely.
-
-After installing the ds-harness-remote plugin in DSH Go on your phone, you can also connect to the phone’s DSH from your computer or the web and use Mobile Use seamlessly.
-
-### iOS client
-
-- [Join the beta](https://github.com/liguobao/ds-harness-remote/issues/20)
-
-## Quick start
-
-1. Open **Remote** from the DeepSeek Harness sidebar.
-2. Sign in with Zhihu, GitHub, or Google.
-3. On another device, install the same plugin in DeepSeek Harness and sign in as described in steps 1–2. Alternatively, use Remote Web, iOS, Android, or DSH Go directly without installing a plugin.
-4. Select an online Host, then choose an existing workspace or browse remote directories to open one.
-
-By default, Remote uses this project's hosted Server at [https://dsh.r2049.cn](https://dsh.r2049.cn).
-
-For self-hosting, use the repository's [minimal Server](apps/server/README.md). The current version includes WebRTC LAN/P2P/TURN coordination (TURN requires your own coturn deployment) and an encrypted Relay Server, but does not provide the full hosted Remote Web experience.
-
-## Screenshots
-
-### Desktop
-
-On another computer, select an online Host and open its Harness or ACP workspace. Sessions run directly inside the native Harness interface, with live host status and end-to-end encrypted P2P route diagnostics in the header.
-
-<p align="center">
-  <img src="docs/images/desktop-showcase-en.png" alt="DSH Desktop remote session with P2P Noise IK route diagnostics and multi-agent Workspace Hub" width="100%">
-</p>
-
-To prevent this computer from controlling other Hosts, open the Host list at [https://dsh.r2049.cn/](https://dsh.r2049.cn/) and enable **Controlled only**. This device will no longer see other devices under your account, while Web and other clients can still connect to it remotely.
-
-### Android
-
-Switch across online Hosts, ACP backends, and DS-Bot rooms in one drawer; send text or image prompts, preview delivered files, inspect native Git diffs, and open remote terminals in light or dark mode.
-
-<p align="center">
-  <img src="docs/images/mobile-showcase-en.png" alt="Android client showcasing multi-host ACP drawer, native chat with file delivery, and native Git diff review" width="100%">
-</p>
-
-Mobile Settings includes a global **Compact conversations** switch, off by default and applied when a conversation is next opened.
-
-Supporting Hosts reduce historical tool details while preserving messages and tool status. Turn the setting off and reopen the conversation to load full history.
-
-## How it works
-
-```text
-DSH Desktop / Remote Web / Android
-  ↔ authenticated, end-to-end encrypted channel
-Remote Plugin on the Host
-  ↔ supported Harness or optional Codex workspace support
-Harness sessions/workspaces or Codex projects
+```bash
+git clone --branch firefox --single-branch https://github.com/qinghecyn/ds-harness-remote.git
+cd ds-harness-remote/apps/browser-firefox
+npm install
+npm run package
 ```
 
-The Harness Host does not need a public listening port. Connect from anywhere with internet access over ds-harness-remote’s bidirectional end-to-end encrypted channel.
+Load `build/firefox/manifest.json` in `about:debugging`, or see the [signing guide](https://github.com/qinghecyn/ds-harness-remote/blob/firefox/apps/browser-firefox/SIGNING.md) for a signed package.
 
-The client switches to the selected Host’s native Harness API, keeping the original workspaces, tools, and permission flows on that computer.
+## License / 许可证
 
-You can also edit Harness and plugin settings on the remote host. Available options depend on which settings Harness and each plugin expose through the official settings API.
-
-## Experimental ACP workspaces
-
-The Host runs local ACP-capable Agents and forwards prompts, streamed replies, and approvals through ds-harness-remote. Each Agent keeps its own workspaces and sessions; only session translation for DSH is performed, without writing to Harness storage.
-
-Supported backends:
-
-- **Codex** — connects through App Server, using the shared workspace entry.
-- **Cursor** — connects through the CLI's ACP interface.
-- **Antigravity (AGY)** — connects through an adapter for its stream-json CLI.
-- **Pi Agent (experimental)** — automatically detected after installing and configuring Pi and `pi-acp`; can be disabled in settings. Tools run with Host-user permissions, without per-tool confirmation by default.
-- **OpenCode** — connects through `opencode acp`, with workspaces and history. Session archiving requires a build with the authenticated API; unarchive is not yet available.
-- **Claude** — connects through a locally authorized `claude-agent-acp`; enable it in settings. Supports text and approvals; images are not yet supported.
-- **Hermes** — connects through `hermes acp`; enable it in settings. Supports text, images, streamed output, approvals, and model selection.
-- **Kimi** — connects through `kimi acp`; enable it in settings. Supports text, images, streamed output, approvals, and model/thinking/mode selection.
-
-Claude, Hermes, and Kimi also support direct file and terminal access, subject to the Host's workspace boundaries and terminal settings.
-
-Setup and adapter development: [Agent workspace integration guide](docs/acp-remote.md).
-
-Model selection for Cursor, Claude, Hermes, Kimi, Pi, OpenCode, and AGY on Desktop/Android uses the Host's actual model catalog as determined by the Agent’s ACP interface.
-
-Reasoning effort options depend on what the backend provides. Cursor uses a separate process per session, so model changes do not affect other conversations.
-
-## End-to-end encryption
-
-Harness business traffic is encrypted on the Client and decrypted only by the selected Host using the fixed `Noise_IK_25519_ChaChaPoly_SHA256` suite.
-
-Connections must pass both same-account membership and locally pinned device identity key checks.
-
-The service can coordinate connections and observe necessary network metadata, but it cannot read session messages, prompts, tool output, workspace paths, or remote file contents.
-
-See [End-to-end encryption](docs/end-to-end-encryption.md) for the handshake, key lifecycle, visible metadata, replay protection, and security limits.
-
-## Network and transport
-
-The Host connects out to the Server. LAN uploads and local DSH Web access can open temporary listeners on eligible local addresses. Router port forwarding is unnecessary.
-
-Remote negotiates paths in the order `LAN -> P2P -> TURN -> Relay`.
-
-When WebRTC is unavailable or cannot connect, it falls back to the encrypted WebSocket Relay.
-
-On non-musl platforms, the Host runs native WebRTC in an isolated Node subprocess by default (falling back to werift when unavailable) so in-place DSH plugin updates do not reload native addons inside the host process; Linux musl uses werift.
-Set `DSH_REMOTE_WEBRTC_BACKEND=werift` in the Host environment to use werift on all platforms, or `DSH_REMOTE_WEBRTC_BACKEND=native-inprocess` on non-Electron hosts to opt in to in-process native loading (not recommended when using hot updates).
-
-Every path carries the same Noise ciphertext and keeps the same Host/Client identity boundary.
-
-See [Network and transport](docs/network.md) for the topology, control and data planes, NAT behavior, fallback, reconnect semantics, and current validation status.
-
-## Security
-
-- On LAN and P2P paths, data bypasses the Server except for connection coordination. TURN uses the open-source coturn server; Relay mode forwards traffic over WebSocket.
-- Session traffic is end-to-end encrypted. The service relays ciphertext without storing session plaintext or device private keys.
-- Same-account devices connect without extra confirmation; see [device trust and permissions](docs/end-to-end-encryption.md#2-设备身份与信任).
-- [Remote Tools injection](docs/remote-tools.md) — optional `remote_*` session tools; enabled by default and configurable in detailed Remote settings.
-- Interactive terminals use the Host-local `terminal.enabled` switch (on by default). They run as the Host user, independently of Agent approvals.
-- General tool RPC and remote desktop are not exposed.
-- The workspace picker lists folders only and returns bounded, read-only directory metadata.
-- Remote file preview cannot write, delete, upload, execute, or open a path in an external application.
-- Markdown images referenced in chat messages follow the same session workspace containment rules and symlink restrictions as `workspaceFiles/*`. Images stored outside the session workspace (or reached through symlinks) cannot be previewed remotely; write generated charts or images inside the session workspace or view them locally on the Host.
-- Codex Remote / Agent ACP is optional, can be disabled, and follows the same encrypted Host permission boundary as the rest of Remote.
-- Removing a device revokes its credentials, membership, and active Remote connections.
-
-## FAQ
-
-**Do I need a public IP or port forwarding?**
-
-No. The Host connects to the Server without a public listening port.
-
-**Can the service read my conversations?**
-
-No. The service relays ciphertext only. Routing, authorization, presence and rate limiting require control metadata such as account and device ownership, online status, connection times and `connectionId`; prompts, conversation content, tool input and output, workspace paths and file preview contents stay unreadable.
-
-**Which machine can act as a Host?**
-
-Any signed-in Harness instance with the Remote plugin installed can act as a Host, whether on Windows, macOS, Linux, or even DSH Go.
-
-**Can several devices connect to one Host at the same time?**
-
-There is currently no limit on concurrent client connections, with RPC calls and streams isolated per connection.
-
-**Which Harness versions are supported?**
-
-The current baseline is `dsh-v0.2.3-alpha.3`; `dsh-v0.2.1-rc.5` and `0.2.0` rc.2 / rc.1 remain compatible on the same official carrier. See the [compatibility guide](docs/compatibility.md).
-
-Harness `0.1.1-rc.2` ApiProxy support has been removed from the Host plugin, its bundled Remote client, and Android. Use a Host with the official Typert Remote carrier; Hosts that only provide ApiProxy or lack capability discovery are rejected, with no fallback.
-
-CodeX/ACP keep their independent data planes, and Desktop projections use Typert in memory.
-
-**Why does the Linux installer require root?**
-
-It configures a systemd system service, so the Host, Agent tools and remote terminals run with root privileges. Only expose it to trusted accounts.
-
-**Can I install the iOS app directly?**
-
-It is in TestFlight beta today and not publicly released; see [issue #20](https://github.com/liguobao/ds-harness-remote/issues/20).
-
-**How is this different from frp, a tunnel, or remote desktop?**
-
-Conventional server-based TCP port forwarding routes traffic through a Server, making its bandwidth a potential bottleneck.
-
-This project probes four connection modes in sequence to establish P2P connections even in complex network environments.
-
-Remote desktop captures the entire computer screen and reproduces it on the client, placing demands on upload and download bandwidth as well as computer performance.
-
-This project encrypts and transmits only the messages needed by the native Harness conversation interface. General tool RPC and desktop control are not exposed, and permissions and approvals remain on the Host.
-
-Tailscale, CF Turn, and UU Remote are also excellent solutions; choose whichever fits your needs.
-
-## Recommended plugins
-
-### Intelligent UI
-
-[Intelligent UI](https://github.com/dreamfarer-space/deepseek-harness-intelligent-ui) lets models answer with cards, tables, charts, and forms. The Android client renders them natively and lists the plugin under **Plugins → Remote ready**, where you can enable or disable it and edit live settings.
-
-### [Fei2411/DS-Bot](https://github.com/Fei2411/DS-Bot)
-
-DS Bot is a bot plugin for DeepSeek Harness (dsh) that turns dsh into a bot. You can chat and work with the bots you create.
-
-## Documentation
-
-- [Plugin guide](packages/plugin/README.md)
-- [Installation guide](docs/installation.md)
-- [Codex Remote technical notes](docs/codex-remote.md)
-- [ACP Remote / Agent adapter notes](docs/acp-remote.md)
-- [Documentation index](docs/README.md)
-- [Contributing guide](CONTRIBUTING.md) ([简体中文](CONTRIBUTING.zh.md))
-- [End-to-end encryption](docs/end-to-end-encryption.md)
-- [Network and transport](docs/network.md)
-- [Remote Protocol](docs/protocol.md)
-- [Development status and roadmap](docs/TODO.md)
-- [Changelog](docs/CHANGELOG.md)
-- [Privacy policy](docs/PRIVACY.md)
-- [Android guide](apps/android/README.md)
-- The current development baseline is `dsh-v0.2.3-alpha.3`; validation scope is documented in [the compatibility guide](docs/compatibility.md).
-
-## Links
-
-- Friendly link: [DSH Go](https://github.com/ccch1mneyyy/dsh-go) — DeepSeek Harness in your pocket: run it locally on your phone or control your computer remotely. Remote integration is available.
-- Friendly link: [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) — terminal-first Harness client; Remote Host integration uses the standalone `ds-harness-remote-tui` bundle.
-- Friendly link: [akazwz/hostc](https://github.com/akazwz/hostc) — Expose a local dev server at a public HTTPS URL with one command. Supports WebSockets and hot reload. Free to use on Cloudflare Workers, with no account required.
-- Friendly link: [LINUX DO](https://linux.do/)
-- Friendly link: [Cyber Liu Kanshan](https://kanshan.r2049.cn/)
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=liguobao%2Fds-harness-remote&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=liguobao/ds-harness-remote&type=date&legend=top-left" />
- </picture>
-</a>
-
-## Contributors
-
-`ds-harness-remote` is proudly community-driven. We believe that great open-source tools are not built by code alone, but by everyone who uses them, explores edge cases, refines explanations, or shares an idea.
-
-No matter your background, your involvement is deeply valued:
-
-- **Submit Issues**: Share bug reports, feature proposals, or user experience thoughts.
-- **Docs & Localization**: Improve guides, polish explanations, or help keep English, Chinese, and Japanese docs in sync.
-- **Testing & Cross-Platform**: Run the project across your devices (Desktop / Web / Android) and tell us how it feels in real environments.
-- **Code & Review**: Tackle open tasks, fix bugs, implement features, or help review community Pull Requests.
-
-Ready to get started? Read the [Contributing Guide](CONTRIBUTING.md) ([简体中文](CONTRIBUTING.zh.md)) for environment setup, verification commands, and PR guidelines.
-
-<p align="center">
-  <a href="https://github.com/liguobao/ds-harness-remote/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=liguobao/ds-harness-remote&max=30" alt="Contributors" />
-  </a>
-</p>
-
-<p align="center">
-  <em>Thanks to all the wonderful contributors who make this project possible!</em>
-</p>
-
-## Connection diagnostics
-
-On Android, reproduce the problem, then open **Settings → Diagnostics → Export connection log** and choose a folder to save the `.txt` file. It contains up to 500 recent diagnostic events from the current app process; restarting the app clears the buffer. Credentials and conversation content are excluded.
-
-On the Host, enable **Debug logging** in **Plugins → Remote settings**. The setting is saved and takes effect immediately; turn it off after troubleshooting (restores `info`). Look for `[ds-harness-remote]` in the Host log, or `desktop.log` on Desktop. Manual configuration also accepts `logLevel: debug`.
-
-## Project status and trademarks
-
-This is an independent community project and is not an official DeepSeek product.
-DeepSeek and related names and marks belong to their respective owners.
-
-## License
-
-[MIT](packages/plugin/LICENSE)
+[MIT](LICENSE)
